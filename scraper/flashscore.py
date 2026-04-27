@@ -83,43 +83,56 @@ async def scrape_match_ratings(page, match_url):
         return info;
     }''')
 
-    # Extract ALL player ratings
+   # Extract ALL player ratings using known FlashScore row class
     players = await page.evaluate('''() => {
         const results = [];
         const seen = new Set();
 
-        const allEls = document.querySelectorAll('*');
-        for (const el of allEls) {
-            if (el.children.length > 0) continue;
-            const text = el.textContent.trim().replace(",", ".");
-            if (!/^[5-9]\\.[0-9]$/.test(text)) continue;
+        // Target FlashScore table rows directly
+        const rows = document.querySelectorAll('[class*="tableBodyRow"], [class*="TableRow"], tr');
 
-            const rating = parseFloat(text);
+        for (const row of rows) {
+            const rowText = row.textContent || "";
 
-            let container = el.parentElement;
-            for (let i = 0; i < 8; i++) {
-                if (!container) break;
-
-                const links = container.querySelectorAll('a');
-                for (const link of links) {
-                    const name = link.textContent.trim();
-                    if (name.length > 3 && name.length < 30 && !seen.has(name) && /[A-Za-z]/.test(name) && !/^[0-9]/.test(name)) {
-                        const href = link.getAttribute("href") || "";
-                        if (href.includes("zawodnik") || href.includes("hrac") || href.includes("player") || /[A-Z][a-z]+\\s[A-Z]\\./.test(name)) {
-                            seen.add(name);
-                            results.push({name: name, rating: rating, goals: 0, assists: 0});
-                            break;
-                        }
-                    }
+            // Find rating in this row (X.X pattern)
+            let rating = null;
+            const spans = row.querySelectorAll('span, div, td');
+            for (const s of spans) {
+                if (s.children.length > 0) continue;
+                const t = s.textContent.trim().replace(",", ".");
+                if (/^[1-9]\\.[0-9]$/.test(t)) {
+                    rating = parseFloat(t);
+                    break;
                 }
-                if (results.length > 0 && results[results.length - 1].rating === rating && seen.size === results.length) break;
-                container = container.parentElement;
+            }
+            if (!rating) continue;
+
+            // Find player name in this row
+            // Strategy 1: look for <a> links (player profile links)
+            let name = null;
+            const links = row.querySelectorAll('a');
+            for (const link of links) {
+                const n = link.textContent.trim();
+                if (n.length > 3 && n.length < 35 && /[A-Za-z]/.test(n) && !/^[0-9]/.test(n)) {
+                    name = n;
+                    break;
+                }
+            }
+
+            // Strategy 2: regex on row text for "Surname X." pattern
+            if (!name) {
+                const m = rowText.match(/([A-Z\u00C0-\u017E][a-z\u00C0-\u017E]+\s[A-Z]\.)/);
+                if (m) name = m[1];
+            }
+
+            if (name && !seen.has(name)) {
+                seen.add(name);
+                results.push({name: name, rating: rating, goals: 0, assists: 0});
             }
         }
 
         return results;
     }''')
-
     if players:
         for p in players:
             print("[scraper]   PLAYER: " + p["name"] + " = " + str(p["rating"]))
