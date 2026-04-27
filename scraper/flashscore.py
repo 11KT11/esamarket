@@ -49,7 +49,15 @@ async def scrape_match_ratings(page, match_url):
     stats_url = match_url.rstrip("/") + "/szczegoly/statystyki-gracza/top/"
     print("[scraper] Loading: " + stats_url)
     await page.goto(stats_url, wait_until="networkidle", timeout=30000)
-    await page.wait_for_timeout(5000)
+    await page.wait_for_timeout(3000)
+
+    # Scroll down to load ALL players (FlashScore lazy-loads rows)
+    for i in range(5):
+        await page.evaluate("window.scrollBy(0, 800)")
+        await page.wait_for_timeout(500)
+    # Scroll back to top
+    await page.evaluate("window.scrollTo(0, 0)")
+    await page.wait_for_timeout(1000)
 
     try:
         await page.screenshot(path="data/debug_stats.png", full_page=True)
