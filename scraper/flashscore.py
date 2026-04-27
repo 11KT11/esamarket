@@ -8,51 +8,83 @@ from datetime import datetime
 from playwright.async_api import async_playwright
 
 FLASHSCORE_BASE = "https://www.flashscore.pl"
-LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/8jOioFMl"
+LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/K6kUepBs"
 
 
 async def get_last_match_urls(page, team_url, count=2):
     await page.goto(team_url + "/wyniki/", wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(3000)
+
+    # Take debug screenshot of results page
+    try:
+        await page.screenshot(path="data/debug_results_page.png", full_page=False)
+    except Exception:
+        pass
+
+    # FlashScore uses /mecz/pilka-nozna/ URL pattern
     match_links = await page.eval_on_selector_all(
         'a[href*="/mecz/"]',
         'els => els.map(e => e.href).filter(h => h.includes("/mecz/"))'
     )
+
+    # If that didnt work, try broader selector
+    if not match_links:
+        match_links = await page.eval_on_selector_all(
+            'a[href*="legia-warszawa"]',
+            'els => els.map(e => e.href).filter(h => h.includes("/mecz/") || h.includes("pilka-nozna"))'
+        )
+
+    # If still nothing, grab ALL links and filter
+    if not match_links:
+        match_links = await page.eval_on_selector_all(
+            'a',
+            'els => els.map(e => e.href).filter(h => h && (h.includes("/mecz/") || h.includes("K6kUepBs")))'
+        )
+
+    print("[scraper] Raw links found: " + str(len(match_links)))
+    for link in match_links[:5]:
+        print("[scraper]   " + link)
+
     seen = set()
     unique = []
     for link in match_links:
-        parts = link.split("/mecz/")
-        if len(parts) > 1:
-            match_id = parts[1].split("/")[0]
-        else:
-            match_id = None
-        if match_id and match_id not in seen:
-            seen.add(match_id)
-            unique.append(link.split("#")[0])
+        clean = link.split("#")[0].split("?")[0].rstrip("/")
+        if clean not in seen and "/mecz/" in clean:
+            seen.add(clean)
+            unique.append(clean)
             if len(unique) >= count:
                 break
     return unique
 
 
 async def scrape_match_ratings(page, match_url):
-    ratings_url = match_url.rstrip("/") + "/#/zestawienie-graczy"
+    # Try player ratings tab
+    ratings_url = match_url + "/#/zestawienie-graczy"
     await page.goto(ratings_url, wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(4000)
+
+    # Try clicking ratings tab
     try:
-        tab = page.locator('a:has-text("Oceny graczy"), button:has-text("Oceny")')
+        tab = page.locator('a:has-text("Oceny graczy"), button:has-text("Oceny"), a:has-text("Player")')
         if await tab.count() > 0:
             await tab.first.click()
             await page.wait_for_timeout(2000)
     except Exception:
         pass
 
+    # Debug screenshot
+    try:
+        await page.screenshot(path="data/debug_match_page.png", full_page=False)
+    except Exception:
+        pass
+
     match_info = await page.evaluate('''() => {
         const info = {};
-        const home = document.querySelector('[class*="home"] [class*="participant"], .duelParticipant__home');
-        const away = document.querySelector('[class*="away"] [class*="participant"], .duelParticipant__away');
+        const home = document.querySelector('.duelParticipant__home, [class*="home"] [class*="participant"]');
+        const away = document.querySelector('.duelParticipant__away, [class*="away"] [class*="participant"]');
         info.home_team = home ? home.textContent.trim() : "Unknown";
         info.away_team = away ? away.textContent.trim() : "Unknown";
-        const scores = document.querySelectorAll('[class*="detailScore"] span, .detailScore__wrapper span');
+        const scores = document.querySelectorAll('.detailScore__wrapper span, [class*="detailScore"] span');
         if (scores.length >= 2) {
             info.home_score = parseInt(scores[0].textContent.trim()) || 0;
             info.away_score = parseInt(scores[1].textContent.trim()) || 0;
@@ -62,16 +94,25 @@ async def scrape_match_ratings(page, match_url):
 
     players = await page.evaluate('''() => {
         const results = [];
-        const rows = document.querySelectorAll(
-            '[class*="lineupRow"], [class*="playerRating"], tr[class*="lineup"], ' +
-            '[class*="smh__participantRow"], [class*="playerStatsTable"] tr'
-        );
+        // Try multiple selector strategies
+        const selectors = [
+            '[class*="lineupRow"]',
+            '[class*="playerRating"]',
+            '[class*="smh__participantRow"]',
+            '[class*="lineup__row"]',
+            '[class*="lf__side"] [class*="lf__cell"]',
+        ];
+        let rows = [];
+        for (const sel of selectors) {
+            rows = document.querySelectorAll(sel);
+            if (rows.length > 0) break;
+        }
         for (const row of rows) {
             const nameEl = row.querySelector(
-                '[class*="playerName"], [class*="participant__name"], a[class*="name"], .smh__playerName'
+                '[class*="playerName"], [class*="name"], a[class*="participant"]'
             );
             const ratingEl = row.querySelector(
-                '[class*="rating"], [class*="playerRating__rating"], .smh__rating, [class*="ratingValue"]'
+                '[class*="rating"], [class*="Rating"]'
             );
             if (nameEl && ratingEl) {
                 const name = nameEl.textContent.trim();
@@ -79,26 +120,22 @@ async def scrape_match_ratings(page, match_url):
                 const rating = parseFloat(ratingText);
                 if (name && !isNaN(rating) && rating >= 1 && rating <= 10) {
                     let goals = 0, assists = 0;
-                    const icons = row.querySelectorAll('[class*="icon"], svg, [class*="event"]');
-                    icons.forEach(icon => {
-                        const cls = icon.className || "";
-                        const title = icon.getAttribute("title") || "";
-                        if (cls.includes("goal") || title.includes("Gol")) goals++;
-                        if (cls.includes("assist") || title.includes("Asyst")) assists++;
-                    });
                     results.push({name, rating, goals, assists});
                 }
             }
         }
+        // Log page structure for debugging
+        if (results.length === 0) {
+            const bodyText = document.body.innerText.substring(0, 2000);
+            console.log("PAGE TEXT: " + bodyText);
+        }
         return results;
     }''')
 
-    try:
-        parts = match_url.split("/mecz/")
-        sid = parts[1].split("/")[0] if len(parts) > 1 else "unknown"
-        await page.screenshot(path="data/debug_" + sid + ".png", full_page=False)
-    except Exception:
-        pass
+    # If no players found, log page content for debugging
+    if not players:
+        page_text = await page.evaluate('() => document.body.innerText.substring(0, 1500)')
+        print("[scraper] PAGE CONTENT SAMPLE: " + page_text[:500])
 
     return {
         "url": match_url,
