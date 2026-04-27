@@ -12,10 +12,7 @@ LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/K6kUepBs"
 
 # Different hash fragments FlashScore might use for player stats tab
 STATS_HASHES = [
-    "/statystyki-zawodnikow",
-    "/zestawienie-graczy",
-    "/player-statistics",
-    "/statystyki-zawodnikow/oceny",
+    "/statystyki-gracza",
 ]
 
 
