@@ -1,5 +1,5 @@
 """
-esamarket FlashScore Scraper v6
+esamarket FlashScore Scraper v7
 """
 
 import asyncio
@@ -9,21 +9,6 @@ from playwright.async_api import async_playwright
 
 FLASHSCORE_BASE = "https://www.flashscore.pl"
 LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/K6kUepBs"
-
-# Words that are NOT player names
-BLACKLIST = ["top statystyki", "podania", "atak", "obrona", "bramkarz", "strzaly",
-             "ocena", "wszystkie", "pomocnik", "napastnik", "skrzydlowy", "obronca",
-             "boczny", "srodkowy", "ofensywny", "defensywny", "ogolne", "mecz",
-             "kursy", "tabela", "wiadomosci", "video", "szczegoly", "statystyki",
-             "sklady", "statystyki zawodnikow", "kontakty", "udane", "strzaly celne"]
-
-
-def is_blacklisted(name):
-    lower = name.lower()
-    for b in BLACKLIST:
-        if b in lower:
-            return True
-    return False
 
 
 async def get_last_match_urls(page, team_url, count=2):
@@ -51,19 +36,39 @@ async def scrape_match_ratings(page, match_url):
     await page.goto(stats_url, wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(3000)
 
-    # Scroll down to load ALL players (FlashScore lazy-loads rows)
-    for i in range(5):
-        await page.evaluate("window.scrollBy(0, 800)")
-        await page.wait_for_timeout(500)
-    # Scroll back to top
-    await page.evaluate("window.scrollTo(0, 0)")
-    await page.wait_for_timeout(1000)
+    # Aggressive scroll — go to bottom multiple times to trigger lazy loading
+    for i in range(10):
+        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        await page.wait_for_timeout(400)
 
+    # Also try clicking "Pokaż więcej" / "Show more" buttons
     try:
-        await page.screenshot(path="data/debug_stats.png", full_page=True)
+        show_more = page.locator('text=/Pokaż więcej|Show more|Więcej|Load more/i')
+        while await show_more.count() > 0:
+            await show_more.first.click()
+            await page.wait_for_timeout(1000)
+            print("[scraper] Clicked show more button")
     except Exception:
         pass
 
+    # Scroll back to top
+    await page.evaluate("window.scrollTo(0, 0)")
+    await page.wait_for_timeout(500)
+
+    # Count how many rating elements are on page now
+    rating_count = await page.evaluate('''() => {
+        let count = 0;
+        const els = document.querySelectorAll('*');
+        for (const el of els) {
+            if (el.children.length > 0) continue;
+            const t = el.textContent.trim().replace(",", ".");
+            if (/^[1-9]\\.[0-9]$/.test(t)) count++;
+        }
+        return count;
+    }''')
+    print("[scraper] Rating elements on page: " + str(rating_count))
+
+    # Extract match info
     match_info = await page.evaluate('''() => {
         const info = {};
         const home = document.querySelector('.duelParticipant__home, [class*="home"] [class*="participant"]');
@@ -78,45 +83,11 @@ async def scrape_match_ratings(page, match_url):
         return info;
     }''')
 
-    # Get page HTML structure to understand layout
-    debug_html = await page.evaluate('''() => {
-        // Find elements that contain rating-like numbers
-        const els = document.querySelectorAll('*');
-        const rows = [];
-        for (const el of els) {
-            const text = el.textContent.trim().replace(",", ".");
-            if (/^[5-9]\\.[0-9]$/.test(text) && el.children.length === 0) {
-                // Found a rating element - get its parent row HTML
-                let p = el.parentElement;
-                for (let i = 0; i < 5; i++) {
-                    if (!p) break;
-                    if (p.children.length >= 2) {
-                        rows.push({
-                            rating: text,
-                            rowText: p.textContent.substring(0, 150).replace(/\\s+/g, " ").trim(),
-                            tagName: p.tagName,
-                            className: (p.className || "").substring(0, 80)
-                        });
-                        break;
-                    }
-                    p = p.parentElement;
-                }
-            }
-        }
-        return rows.slice(0, 15);
-    }''')
-
-    print("[scraper] Rating elements found: " + str(len(debug_html)))
-    for row in debug_html[:5]:
-        print("[scraper]   ROW: [" + row["rating"] + "] " + row["rowText"][:80])
-        print("[scraper]        class=" + row["className"][:60])
-
-    # Now extract ratings with smarter name matching
+    # Extract ALL player ratings
     players = await page.evaluate('''() => {
         const results = [];
         const seen = new Set();
 
-        // Find all elements containing a rating
         const allEls = document.querySelectorAll('*');
         for (const el of allEls) {
             if (el.children.length > 0) continue;
@@ -125,40 +96,23 @@ async def scrape_match_ratings(page, match_url):
 
             const rating = parseFloat(text);
 
-            // Walk up to find a row-like container
             let container = el.parentElement;
             for (let i = 0; i < 8; i++) {
                 if (!container) break;
 
-                // Get ALL text content of this container
-                const fullText = container.textContent.replace(/\\s+/g, " ").trim();
-
-                // Look for player name pattern: "Surname F." or "Name Surname"
-                // FlashScore uses "Surname X." format with position below
-                const nameMatch = fullText.match(/([A-Z\u00C0-\u017E][a-z\u00C0-\u017E]+\\s[A-Z]\\.)/) ||
-                                  fullText.match(/([A-Z\u00C0-\u017E][a-z\u00C0-\u017E]{2,}\\s[A-Z\u00C0-\u017E]\\.)/);
-
-                if (nameMatch) {
-                    const name = nameMatch[1].trim();
-                    if (!seen.has(name) && name.length > 3 && name.length < 30) {
-                        seen.add(name);
-                        results.push({name: name, rating: rating, goals: 0, assists: 0});
-                        break;
-                    }
-                }
-
-                // Also try: find <a> tags that link to player pages
-                const links = container.querySelectorAll('a[href*="zawodnik"], a[href*="hrac"], a[href*="player"]');
+                const links = container.querySelectorAll('a');
                 for (const link of links) {
-                    const lname = link.textContent.trim();
-                    if (lname.length > 3 && lname.length < 30 && !seen.has(lname) && /[A-Za-z]/.test(lname)) {
-                        seen.add(lname);
-                        results.push({name: lname, rating: rating, goals: 0, assists: 0});
-                        break;
+                    const name = link.textContent.trim();
+                    if (name.length > 3 && name.length < 30 && !seen.has(name) && /[A-Za-z]/.test(name) && !/^[0-9]/.test(name)) {
+                        const href = link.getAttribute("href") || "";
+                        if (href.includes("zawodnik") || href.includes("hrac") || href.includes("player") || /[A-Z][a-z]+\\s[A-Z]\\./.test(name)) {
+                            seen.add(name);
+                            results.push({name: name, rating: rating, goals: 0, assists: 0});
+                            break;
+                        }
                     }
                 }
-
-                if (results.length > 0 && results[results.length - 1].rating === rating && seen.size > results.length - 1) break;
+                if (results.length > 0 && results[results.length - 1].rating === rating && seen.size === results.length) break;
                 container = container.parentElement;
             }
         }
@@ -170,7 +124,7 @@ async def scrape_match_ratings(page, match_url):
         for p in players:
             print("[scraper]   PLAYER: " + p["name"] + " = " + str(p["rating"]))
     else:
-        print("[scraper] Still no players found.")
+        print("[scraper] NO PLAYERS FOUND")
 
     return {
         "url": match_url,
