@@ -68,45 +68,29 @@ def find_opponent_tier(match_data, clubs):
 
 
 def match_player_name(scraped_name, player_name):
-    """
-    Match FlashScore name to our DB.
-    FlashScore: "Wszołek P.", "Elitim J.", "Kapustka B."
-    Our DB: "Pawel Wszolek", "Juergen Elitim", "Bartosz Kapustka"
-    """
     scraped = normalize(scraped_name)
     db_name = normalize(player_name)
     db_parts = db_name.split()
+    scraped_parts = scraped.replace(".", "").split()
 
-    # Exact match
     if scraped == db_name:
         return True
 
-    # FlashScore format: "Surname X." -> check if surname matches last name in DB
-    scraped_parts = scraped.replace(".", "").split()
-    if len(scraped_parts) >= 1 and len(db_parts) >= 2:
-        scraped_surname = scraped_parts[0]
-        db_surname = db_parts[-1]
-
-        # Direct surname match
-        if scraped_surname == db_surname:
-            return True
-
-        # Check if scraped surname matches first name (rare but happens)
-        if scraped_surname == db_parts[0]:
-            return True
-
-    # Last name from DB contained in scraped name
-    if len(db_parts) >= 2 and db_parts[-1] in scraped:
-        return True
-
-    # First name initial match: "J." matches "Juergen"
     if len(scraped_parts) >= 2 and len(db_parts) >= 2:
-        scraped_initial = scraped_parts[-1][:1] if len(scraped_parts[-1]) <= 2 else ""
-        db_initial = db_parts[0][:1]
         scraped_surname = scraped_parts[0]
+        scraped_initial = scraped_parts[-1][:1]
         db_surname = db_parts[-1]
+        db_initial = db_parts[0][:1]
+
+        # "Elitim J." -> surname=elitim, initial=j -> db "Juergen Elitim" surname=elitim, initial=j -> MATCH
         if scraped_surname == db_surname and scraped_initial == db_initial:
             return True
+
+        # "Urbanski K." initial=k -> only matches "Kacper Urbanski" not "Wojciech Urbanski"
+        # Already handled above
+
+    # Fallback: exact surname match ONLY if there is no other player with same surname
+    # (handled by caller checking for ambiguity)
 
     return False
 
