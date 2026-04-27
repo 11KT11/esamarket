@@ -1,5 +1,5 @@
 """
-esamarket FlashScore Scraper
+esamarket FlashScore Scraper v4
 """
 
 import asyncio
@@ -10,41 +10,22 @@ from playwright.async_api import async_playwright
 FLASHSCORE_BASE = "https://www.flashscore.pl"
 LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/K6kUepBs"
 
+# Different hash fragments FlashScore might use for player stats tab
+STATS_HASHES = [
+    "/statystyki-zawodnikow",
+    "/zestawienie-graczy",
+    "/player-statistics",
+    "/statystyki-zawodnikow/oceny",
+]
+
 
 async def get_last_match_urls(page, team_url, count=2):
     await page.goto(team_url + "/wyniki/", wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(3000)
-
-    # Take debug screenshot of results page
-    try:
-        await page.screenshot(path="data/debug_results_page.png", full_page=False)
-    except Exception:
-        pass
-
-    # FlashScore uses /mecz/pilka-nozna/ URL pattern
     match_links = await page.eval_on_selector_all(
         'a[href*="/mecz/"]',
         'els => els.map(e => e.href).filter(h => h.includes("/mecz/"))'
     )
-
-    # If that didnt work, try broader selector
-    if not match_links:
-        match_links = await page.eval_on_selector_all(
-            'a[href*="legia-warszawa"]',
-            'els => els.map(e => e.href).filter(h => h.includes("/mecz/") || h.includes("pilka-nozna"))'
-        )
-
-    # If still nothing, grab ALL links and filter
-    if not match_links:
-        match_links = await page.eval_on_selector_all(
-            'a',
-            'els => els.map(e => e.href).filter(h => h && (h.includes("/mecz/") || h.includes("K6kUepBs")))'
-        )
-
-    print("[scraper] Raw links found: " + str(len(match_links)))
-    for link in match_links[:5]:
-        print("[scraper]   " + link)
-
     seen = set()
     unique = []
     for link in match_links:
@@ -57,85 +38,145 @@ async def get_last_match_urls(page, team_url, count=2):
     return unique
 
 
+async def try_find_ratings(page):
+    """Try to extract player ratings from current page state."""
+    return await page.evaluate('''() => {
+        const results = [];
+        const body = document.body.innerText;
+
+        // Strategy: find all elements that look like ratings (X.X format between 1-10)
+        const allEls = document.querySelectorAll('span, div, td');
+        const ratingPattern = /^[1-9]\.[0-9]$/;
+
+        for (const el of allEls) {
+            if (el.children.length > 2) continue;
+            const text = el.textContent.trim().replace(",", ".");
+            if (!ratingPattern.test(text)) continue;
+
+            const rating = parseFloat(text);
+            if (rating < 1 || rating > 10) continue;
+
+            // Walk up to find player name nearby
+            let parent = el.parentElement;
+            for (let i = 0; i < 6; i++) {
+                if (!parent) break;
+                const links = parent.querySelectorAll('a');
+                for (const link of links) {
+                    const name = link.textContent.trim();
+                    if (name.length > 2 && name.length < 40 && !ratingPattern.test(name) && /[a-zA-Z]/.test(name)) {
+                        const href = link.getAttribute("href") || "";
+                        if (href.includes("zawodnik") || href.includes("player") || href.includes("hrac") || name.includes(" ") || name.includes(".")) {
+                            results.push({name: name, rating: rating, goals: 0, assists: 0});
+                            break;
+                        }
+                    }
+                }
+                if (results.length > 0 && results[results.length - 1].rating === rating) break;
+                parent = parent.parentElement;
+            }
+        }
+
+        // Deduplicate
+        const seen = new Set();
+        return results.filter(p => {
+            if (seen.has(p.name)) return false;
+            seen.add(p.name);
+            return true;
+        });
+    }''')
+
+
 async def scrape_match_ratings(page, match_url):
-    # Try player ratings tab
-    ratings_url = match_url + "/#/zestawienie-graczy"
-    await page.goto(ratings_url, wait_until="networkidle", timeout=30000)
-    await page.wait_for_timeout(4000)
+    players = []
 
-    # Try clicking ratings tab
+    # Try each possible hash for player stats
+    for hash_frag in STATS_HASHES:
+        url = match_url + "/#" + hash_frag
+        print("[scraper] Trying: " + url)
+        await page.goto(url, wait_until="networkidle", timeout=30000)
+        await page.wait_for_timeout(4000)
+
+        players = await try_find_ratings(page)
+        if players:
+            print("[scraper] Found ratings with hash: " + hash_frag)
+            break
+
+    # If no hash worked, try clicking tabs on the base page
+    if not players:
+        print("[scraper] No hash worked, trying tab clicks...")
+        await page.goto(match_url, wait_until="networkidle", timeout=30000)
+        await page.wait_for_timeout(3000)
+
+        # Find and click all tabs to see which one has ratings
+        tab_texts = await page.evaluate('''() => {
+            const tabs = document.querySelectorAll('a, button, div[role="tab"], li');
+            const texts = [];
+            for (const t of tabs) {
+                const text = t.textContent.trim();
+                if (text.length > 3 && text.length < 40) {
+                    texts.push(text);
+                }
+            }
+            return texts.filter(t => t.includes("STATYST") || t.includes("ZAWOD") || t.includes("PLAYER") || t.includes("RATING") || t.includes("OCEN"));
+        }''')
+        print("[scraper] Found relevant tabs: " + str(tab_texts))
+
+        for tab_text in tab_texts:
+            try:
+                tab = page.get_by_text(tab_text, exact=True)
+                if await tab.count() > 0:
+                    await tab.first.click()
+                    print("[scraper] Clicked tab: " + tab_text)
+                    await page.wait_for_timeout(4000)
+
+                    players = await try_find_ratings(page)
+                    if players:
+                        print("[scraper] Found ratings after clicking: " + tab_text)
+                        break
+            except Exception as e:
+                print("[scraper] Click failed for: " + tab_text + " - " + str(e))
+
+    # Debug: screenshot + page dump
     try:
-        tab = page.locator('a:has-text("Oceny graczy"), button:has-text("Oceny"), a:has-text("Player")')
-        if await tab.count() > 0:
-            await tab.first.click()
-            await page.wait_for_timeout(2000)
+        await page.screenshot(path="data/debug_match.png", full_page=True)
     except Exception:
         pass
 
-    # Debug screenshot
-    try:
-        await page.screenshot(path="data/debug_match_page.png", full_page=False)
-    except Exception:
-        pass
+    if not players:
+        # Dump lines that contain numbers to help debug
+        lines = await page.evaluate('''() => {
+            return document.body.innerText.split("\\n")
+                .map(l => l.trim())
+                .filter(l => l.length > 3 && l.length < 100)
+                .filter(l => /\\d\\.\\d/.test(l))
+                .slice(0, 30);
+        }''')
+        print("[scraper] Lines containing X.X patterns:")
+        for line in lines:
+            print("[scraper]   > " + line)
 
+    # Extract match info
     match_info = await page.evaluate('''() => {
         const info = {};
-        const home = document.querySelector('.duelParticipant__home, [class*="home"] [class*="participant"]');
-        const away = document.querySelector('.duelParticipant__away, [class*="away"] [class*="participant"]');
-        info.home_team = home ? home.textContent.trim() : "Unknown";
-        info.away_team = away ? away.textContent.trim() : "Unknown";
+        const parts = document.title.split(" - ");
+        if (parts.length >= 2) {
+            info.home_team = parts[0].trim().split("(")[0].trim();
+        }
         const scores = document.querySelectorAll('.detailScore__wrapper span, [class*="detailScore"] span');
         if (scores.length >= 2) {
             info.home_score = parseInt(scores[0].textContent.trim()) || 0;
             info.away_score = parseInt(scores[1].textContent.trim()) || 0;
         }
+        const away = document.querySelector('.duelParticipant__away, [class*="away"] [class*="participant"]');
+        info.away_team = away ? away.textContent.trim() : "Unknown";
+        const home = document.querySelector('.duelParticipant__home, [class*="home"] [class*="participant"]');
+        if (home) info.home_team = home.textContent.trim();
         return info;
     }''')
 
-    players = await page.evaluate('''() => {
-        const results = [];
-        // Try multiple selector strategies
-        const selectors = [
-            '[class*="lineupRow"]',
-            '[class*="playerRating"]',
-            '[class*="smh__participantRow"]',
-            '[class*="lineup__row"]',
-            '[class*="lf__side"] [class*="lf__cell"]',
-        ];
-        let rows = [];
-        for (const sel of selectors) {
-            rows = document.querySelectorAll(sel);
-            if (rows.length > 0) break;
-        }
-        for (const row of rows) {
-            const nameEl = row.querySelector(
-                '[class*="playerName"], [class*="name"], a[class*="participant"]'
-            );
-            const ratingEl = row.querySelector(
-                '[class*="rating"], [class*="Rating"]'
-            );
-            if (nameEl && ratingEl) {
-                const name = nameEl.textContent.trim();
-                const ratingText = ratingEl.textContent.trim().replace(",", ".");
-                const rating = parseFloat(ratingText);
-                if (name && !isNaN(rating) && rating >= 1 && rating <= 10) {
-                    let goals = 0, assists = 0;
-                    results.push({name, rating, goals, assists});
-                }
-            }
-        }
-        // Log page structure for debugging
-        if (results.length === 0) {
-            const bodyText = document.body.innerText.substring(0, 2000);
-            console.log("PAGE TEXT: " + bodyText);
-        }
-        return results;
-    }''')
-
-    # If no players found, log page content for debugging
-    if not players:
-        page_text = await page.evaluate('() => document.body.innerText.substring(0, 1500)')
-        print("[scraper] PAGE CONTENT SAMPLE: " + page_text[:500])
+    if players:
+        for p in players:
+            print("[scraper]   FOUND: " + p["name"] + " = " + str(p["rating"]))
 
     return {
         "url": match_url,
@@ -162,7 +203,7 @@ async def scrape_legia_last_matches(match_count=2):
         print("[scraper] Found " + str(len(match_urls)) + " match URLs")
         results = []
         for url in match_urls:
-            print("[scraper] Scraping: " + url)
+            print("[scraper] === SCRAPING: " + url)
             try:
                 match_data = await scrape_match_ratings(page, url)
                 ht = match_data["home_team"]
@@ -170,8 +211,8 @@ async def scrape_legia_last_matches(match_count=2):
                 aws = str(match_data["away_score"])
                 at = match_data["away_team"]
                 pc = str(len(match_data["players"]))
-                print("[scraper]   " + ht + " " + hs + ":" + aws + " " + at)
-                print("[scraper]   Found " + pc + " player ratings")
+                print("[scraper]   RESULT: " + ht + " " + hs + ":" + aws + " " + at)
+                print("[scraper]   PLAYERS WITH RATINGS: " + pc)
                 results.append(match_data)
             except Exception as e:
                 print("[scraper]   ERROR: " + str(e))
