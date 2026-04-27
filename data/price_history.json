@@ -1,1 +1,114 @@
-[]
+[
+  {
+    "player_id": 10,
+    "player_name": "Juergen Elitim",
+    "price": 387.77,
+    "change_pct": 0.007988,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.115375+00:00"
+  },
+  {
+    "player_id": 19,
+    "player_name": "Arkadiusz Reca",
+    "price": 223.46,
+    "change_pct": 0.010379,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.115375+00:00"
+  },
+  {
+    "player_id": 11,
+    "player_name": "Kacper Urbanski",
+    "price": 251.95,
+    "change_pct": 0.007783,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.115375+00:00"
+  },
+  {
+    "player_id": 9,
+    "player_name": "Bartosz Kapustka",
+    "price": 302.73,
+    "change_pct": 0.006315,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.115375+00:00"
+  },
+  {
+    "player_id": 27,
+    "player_name": "Rafal Adamski",
+    "price": 173.88,
+    "change_pct": 0.006913,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.115375+00:00"
+  },
+  {
+    "player_id": 22,
+    "player_name": "Radovan Pankov",
+    "price": 232.27,
+    "change_pct": 0.004145,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.115375+00:00"
+  },
+  {
+    "player_id": 27,
+    "player_name": "Rafal Adamski",
+    "price": 175.91,
+    "change_pct": 0.011693,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 10,
+    "player_name": "Juergen Elitim",
+    "price": 390.47,
+    "change_pct": 0.006955,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 18,
+    "player_name": "Pawel Wszolek",
+    "price": 281.59,
+    "change_pct": 0.005675,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 26,
+    "player_name": "Otto Hindrich",
+    "price": 164.11,
+    "change_pct": 0.01276,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 15,
+    "player_name": "Rafal Augustyniak",
+    "price": 262.65,
+    "change_pct": 0.004959,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 22,
+    "player_name": "Radovan Pankov",
+    "price": 233.26,
+    "change_pct": 0.004246,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 1,
+    "player_name": "Mileta Rajovic",
+    "price": 352.09,
+    "change_pct": 0.002924,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  },
+  {
+    "player_id": 8,
+    "player_name": "Patryk Kun",
+    "price": 161.28,
+    "change_pct": 0.003784,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:55:20.117569+00:00"
+  }
+]
