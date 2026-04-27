@@ -1,1 +1,206 @@
-[]
+[
+  {
+    "url": "https://www.flashscore.pl/mecz/pilka-nozna/lech-poznan-OpNH7Ouf/legia-warszawa-K6kUepBs",
+    "home_team": "Lech Poznań",
+    "away_team": "Legia Warszawa",
+    "home_score": 4,
+    "away_score": 0,
+    "opponent_tier": "B",
+    "result": "loss",
+    "updates": [
+      {
+        "player_id": 10,
+        "player_name": "Juergen Elitim",
+        "old_price": 380.0,
+        "new_price": 381.83,
+        "change_pct": 0.004808,
+        "api_rating": 6.8,
+        "context_score": 6.8,
+        "final_score": 0.68,
+        "expected": 0.5525,
+        "alpha": 0.2308,
+        "breakdown": {
+          "opponent": "Tier B (x1.0)"
+        }
+      },
+      {
+        "player_id": 19,
+        "player_name": "Arkadiusz Reca",
+        "old_price": 220.0,
+        "new_price": 221.16,
+        "change_pct": 0.005279,
+        "api_rating": 6.4,
+        "context_score": 6.4,
+        "final_score": 0.64,
+        "expected": 0.5525,
+        "alpha": 0.1584,
+        "breakdown": {
+          "opponent": "Tier B (x1.0)"
+        }
+      },
+      {
+        "player_id": 9,
+        "player_name": "Bartosz Kapustka",
+        "old_price": 300.0,
+        "new_price": 300.83,
+        "change_pct": 0.002777,
+        "api_rating": 6.2,
+        "context_score": 6.2,
+        "final_score": 0.62,
+        "expected": 0.5525,
+        "alpha": 0.1222,
+        "breakdown": {
+          "opponent": "Tier B (x1.0)"
+        }
+      },
+      {
+        "player_id": 27,
+        "player_name": "Rafal Adamski",
+        "old_price": 170.0,
+        "new_price": 170.46,
+        "change_pct": 0.002687,
+        "api_rating": 6,
+        "context_score": 6.0,
+        "final_score": 0.6,
+        "expected": 0.5525,
+        "alpha": 0.086,
+        "breakdown": {
+          "opponent": "Tier B (x1.0)"
+        }
+      },
+      {
+        "player_id": 22,
+        "player_name": "Radovan Pankov",
+        "old_price": 230.0,
+        "new_price": 230.25,
+        "change_pct": 0.001082,
+        "api_rating": 5.8,
+        "context_score": 5.8,
+        "final_score": 0.58,
+        "expected": 0.5525,
+        "alpha": 0.0498,
+        "breakdown": {
+          "opponent": "Tier B (x1.0)"
+        }
+      }
+    ],
+    "processed_at": "2026-04-27T19:49:26.137181"
+  },
+  {
+    "url": "https://www.flashscore.pl/mecz/pilka-nozna/legia-warszawa-K6kUepBs/zaglebie-lubin-tlYOere0",
+    "home_team": "Legia Warszawa",
+    "away_team": "Zagłębie Lubin",
+    "home_score": 1,
+    "away_score": 0,
+    "opponent_tier": "C",
+    "result": "win",
+    "updates": [
+      {
+        "player_id": 27,
+        "player_name": "Rafal Adamski",
+        "old_price": 170.46,
+        "new_price": 172.69,
+        "change_pct": 0.013069,
+        "api_rating": 8.4,
+        "context_score": 7.56,
+        "final_score": 0.798,
+        "expected": 0.5525,
+        "alpha": 0.4443,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      },
+      {
+        "player_id": 10,
+        "player_name": "Juergen Elitim",
+        "old_price": 381.83,
+        "new_price": 384.7,
+        "change_pct": 0.007511,
+        "api_rating": 8,
+        "context_score": 7.2,
+        "final_score": 0.76,
+        "expected": 0.5525,
+        "alpha": 0.3756,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      },
+      {
+        "player_id": 26,
+        "player_name": "Otto Hindrich",
+        "old_price": 160.0,
+        "new_price": 162.04,
+        "change_pct": 0.01276,
+        "api_rating": 7.3,
+        "context_score": 6.57,
+        "final_score": 0.6935,
+        "expected": 0.5525,
+        "alpha": 0.2552,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      },
+      {
+        "player_id": 15,
+        "player_name": "Rafal Augustyniak",
+        "old_price": 260.0,
+        "new_price": 261.35,
+        "change_pct": 0.005174,
+        "api_rating": 7.2,
+        "context_score": 6.48,
+        "final_score": 0.684,
+        "expected": 0.5525,
+        "alpha": 0.238,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      },
+      {
+        "player_id": 22,
+        "player_name": "Radovan Pankov",
+        "old_price": 230.25,
+        "new_price": 231.31,
+        "change_pct": 0.0046,
+        "api_rating": 7.1,
+        "context_score": 6.39,
+        "final_score": 0.6745,
+        "expected": 0.5525,
+        "alpha": 0.2208,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      },
+      {
+        "player_id": 1,
+        "player_name": "Mileta Rajovic",
+        "old_price": 350.0,
+        "new_price": 351.06,
+        "change_pct": 0.003041,
+        "api_rating": 6.7,
+        "context_score": 6.03,
+        "final_score": 0.6365,
+        "expected": 0.5525,
+        "alpha": 0.152,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      },
+      {
+        "player_id": 8,
+        "player_name": "Patryk Kun",
+        "old_price": 160.0,
+        "new_price": 160.67,
+        "change_pct": 0.004163,
+        "api_rating": 6.3,
+        "context_score": 5.67,
+        "final_score": 0.5985,
+        "expected": 0.5525,
+        "alpha": 0.0833,
+        "breakdown": {
+          "opponent": "Tier C (x0.9)"
+        }
+      }
+    ],
+    "processed_at": "2026-04-27T19:49:26.138050"
+  }
+]

@@ -1,1 +1,98 @@
-[]
+[
+  {
+    "player_id": 10,
+    "player_name": "Juergen Elitim",
+    "price": 381.83,
+    "change_pct": 0.004808,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.137215"
+  },
+  {
+    "player_id": 19,
+    "player_name": "Arkadiusz Reca",
+    "price": 221.16,
+    "change_pct": 0.005279,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.137224"
+  },
+  {
+    "player_id": 9,
+    "player_name": "Bartosz Kapustka",
+    "price": 300.83,
+    "change_pct": 0.002777,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.137230"
+  },
+  {
+    "player_id": 27,
+    "player_name": "Rafal Adamski",
+    "price": 170.46,
+    "change_pct": 0.002687,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.137236"
+  },
+  {
+    "player_id": 22,
+    "player_name": "Radovan Pankov",
+    "price": 230.25,
+    "change_pct": 0.001082,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.137264"
+  },
+  {
+    "player_id": 27,
+    "player_name": "Rafal Adamski",
+    "price": 172.69,
+    "change_pct": 0.013069,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138060"
+  },
+  {
+    "player_id": 10,
+    "player_name": "Juergen Elitim",
+    "price": 384.7,
+    "change_pct": 0.007511,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138066"
+  },
+  {
+    "player_id": 26,
+    "player_name": "Otto Hindrich",
+    "price": 162.04,
+    "change_pct": 0.01276,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138072"
+  },
+  {
+    "player_id": 15,
+    "player_name": "Rafal Augustyniak",
+    "price": 261.35,
+    "change_pct": 0.005174,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138077"
+  },
+  {
+    "player_id": 22,
+    "player_name": "Radovan Pankov",
+    "price": 231.31,
+    "change_pct": 0.0046,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138083"
+  },
+  {
+    "player_id": 1,
+    "player_name": "Mileta Rajovic",
+    "price": 351.06,
+    "change_pct": 0.003041,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138088"
+  },
+  {
+    "player_id": 8,
+    "player_name": "Patryk Kun",
+    "price": 160.67,
+    "change_pct": 0.004163,
+    "source": "match",
+    "recorded_at": "2026-04-27T19:49:26.138093"
+  }
+]
