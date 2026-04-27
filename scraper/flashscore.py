@@ -1,14 +1,18 @@
+"""
+esamarket FlashScore Scraper
+"""
+
 import asyncio
 import json
 from datetime import datetime
 from playwright.async_api import async_playwright
 
 FLASHSCORE_BASE = "https://www.flashscore.pl"
-LEGIA_URL = f"{FLASHSCORE_BASE}/druzyna/legia-warszawa/8jOioFMl"
+LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/8jOioFMl"
 
 
 async def get_last_match_urls(page, team_url, count=2):
-    await page.goto(f"{team_url}/wyniki/", wait_until="networkidle", timeout=30000)
+    await page.goto(team_url + "/wyniki/", wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(3000)
     match_links = await page.eval_on_selector_all(
         'a[href*="/mecz/"]',
@@ -17,7 +21,11 @@ async def get_last_match_urls(page, team_url, count=2):
     seen = set()
     unique = []
     for link in match_links:
-        match_id = link.split("/mecz/")[1].split("/")[0] if "/mecz/" in link else None
+        parts = link.split("/mecz/")
+        if len(parts) > 1:
+            match_id = parts[1].split("/")[0]
+        else:
+            match_id = None
         if match_id and match_id not in seen:
             seen.add(match_id)
             unique.append(link.split("#")[0])
@@ -31,7 +39,7 @@ async def scrape_match_ratings(page, match_url):
     await page.goto(ratings_url, wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(4000)
     try:
-        tab = page.locator('a:has-text("Oceny graczy"), a:has-text("Player ratings"), button:has-text("Oceny")')
+        tab = page.locator('a:has-text("Oceny graczy"), button:has-text("Oceny")')
         if await tab.count() > 0:
             await tab.first.click()
             await page.wait_for_timeout(2000)
@@ -86,8 +94,9 @@ async def scrape_match_ratings(page, match_url):
     }''')
 
     try:
-        sid = match_url.split("/mecz/")[1].split("/")[0] if "/mecz/" in match_url else "unknown"
-        await page.screenshot(path=f"data/debug_{sid}.png", full_page=False)
+        parts = match_url.split("/mecz/")
+        sid = parts[1].split("/")[0] if len(parts) > 1 else "unknown"
+        await page.screenshot(path="data/debug_" + sid + ".png", full_page=False)
     except Exception:
         pass
 
@@ -111,12 +120,28 @@ async def scrape_legia_last_matches(match_count=2):
             locale="pl-PL",
         )
         page = await context.new_page()
-        print(f"[scraper] Finding last {match_count} Legia matches...")
+        print("[scraper] Finding last " + str(match_count) + " Legia matches...")
         match_urls = await get_last_match_urls(page, LEGIA_URL, count=match_count)
-        print(f"[scraper] Found {len(match_urls)} match URLs")
+        print("[scraper] Found " + str(len(match_urls)) + " match URLs")
         results = []
         for url in match_urls:
-            print(f"[scraper] Scraping: {url}")
+            print("[scraper] Scraping: " + url)
             try:
                 match_data = await scrape_match_ratings(page, url)
-                print(f"[scraper]   {match_data['home_team']} {m
+                ht = match_data["home_team"]
+                hs = str(match_data["home_score"])
+                aws = str(match_data["away_score"])
+                at = match_data["away_team"]
+                pc = str(len(match_data["players"]))
+                print("[scraper]   " + ht + " " + hs + ":" + aws + " " + at)
+                print("[scraper]   Found " + pc + " player ratings")
+                results.append(match_data)
+            except Exception as e:
+                print("[scraper]   ERROR: " + str(e))
+        await browser.close()
+    return results
+
+
+if __name__ == "__main__":
+    matches = asyncio.run(scrape_legia_last_matches(2))
+    print(json.dumps(matches, indent=2, ensure_ascii=False))
