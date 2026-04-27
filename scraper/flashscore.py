@@ -1,5 +1,5 @@
 """
-esamarket FlashScore Scraper v5
+esamarket FlashScore Scraper v6
 """
 
 import asyncio
@@ -9,6 +9,21 @@ from playwright.async_api import async_playwright
 
 FLASHSCORE_BASE = "https://www.flashscore.pl"
 LEGIA_URL = FLASHSCORE_BASE + "/druzyna/legia-warszawa/K6kUepBs"
+
+# Words that are NOT player names
+BLACKLIST = ["top statystyki", "podania", "atak", "obrona", "bramkarz", "strzaly",
+             "ocena", "wszystkie", "pomocnik", "napastnik", "skrzydlowy", "obronca",
+             "boczny", "srodkowy", "ofensywny", "defensywny", "ogolne", "mecz",
+             "kursy", "tabela", "wiadomosci", "video", "szczegoly", "statystyki",
+             "sklady", "statystyki zawodnikow", "kontakty", "udane", "strzaly celne"]
+
+
+def is_blacklisted(name):
+    lower = name.lower()
+    for b in BLACKLIST:
+        if b in lower:
+            return True
+    return False
 
 
 async def get_last_match_urls(page, team_url, count=2):
@@ -31,19 +46,16 @@ async def get_last_match_urls(page, team_url, count=2):
 
 
 async def scrape_match_ratings(page, match_url):
-    # Go directly to player stats page - full URL path, not hash
     stats_url = match_url.rstrip("/") + "/szczegoly/statystyki-gracza/top/"
     print("[scraper] Loading: " + stats_url)
     await page.goto(stats_url, wait_until="networkidle", timeout=30000)
     await page.wait_for_timeout(5000)
 
-    # Screenshot for debug
     try:
         await page.screenshot(path="data/debug_stats.png", full_page=True)
     except Exception:
         pass
 
-    # Extract match info
     match_info = await page.evaluate('''() => {
         const info = {};
         const home = document.querySelector('.duelParticipant__home, [class*="home"] [class*="participant"]');
@@ -58,84 +70,99 @@ async def scrape_match_ratings(page, match_url):
         return info;
     }''')
 
-    # Extract player ratings
-    # FlashScore shows ratings in colored badges next to player names
-    # Names are abbreviated: "Boigard Q.", "Vallejo H." etc.
+    # Get page HTML structure to understand layout
+    debug_html = await page.evaluate('''() => {
+        // Find elements that contain rating-like numbers
+        const els = document.querySelectorAll('*');
+        const rows = [];
+        for (const el of els) {
+            const text = el.textContent.trim().replace(",", ".");
+            if (/^[5-9]\\.[0-9]$/.test(text) && el.children.length === 0) {
+                // Found a rating element - get its parent row HTML
+                let p = el.parentElement;
+                for (let i = 0; i < 5; i++) {
+                    if (!p) break;
+                    if (p.children.length >= 2) {
+                        rows.push({
+                            rating: text,
+                            rowText: p.textContent.substring(0, 150).replace(/\\s+/g, " ").trim(),
+                            tagName: p.tagName,
+                            className: (p.className || "").substring(0, 80)
+                        });
+                        break;
+                    }
+                    p = p.parentElement;
+                }
+            }
+        }
+        return rows.slice(0, 15);
+    }''')
+
+    print("[scraper] Rating elements found: " + str(len(debug_html)))
+    for row in debug_html[:5]:
+        print("[scraper]   ROW: [" + row["rating"] + "] " + row["rowText"][:80])
+        print("[scraper]        class=" + row["className"][:60])
+
+    # Now extract ratings with smarter name matching
     players = await page.evaluate('''() => {
         const results = [];
-        const ratingPattern = /^[1-9]\.[0-9]$/;
+        const seen = new Set();
 
-        // Find all elements that contain a rating value (X.X)
-        const allSpans = document.querySelectorAll('span, div, td, a');
-
-        for (const el of allSpans) {
-            // Only leaf elements or elements with minimal children
+        // Find all elements containing a rating
+        const allEls = document.querySelectorAll('*');
+        for (const el of allEls) {
+            if (el.children.length > 0) continue;
             const text = el.textContent.trim().replace(",", ".");
-            if (!ratingPattern.test(text)) continue;
+            if (!/^[5-9]\\.[0-9]$/.test(text)) continue;
 
             const rating = parseFloat(text);
-            if (rating < 1 || rating > 10) continue;
 
-            // Found a rating - now find the player name in the same row
-            // Walk up to find the row container
-            let row = el.parentElement;
+            // Walk up to find a row-like container
+            let container = el.parentElement;
             for (let i = 0; i < 8; i++) {
-                if (!row) break;
+                if (!container) break;
 
-                // Look for player name - usually an anchor tag or element with player name
-                const anchors = row.querySelectorAll('a');
-                for (const a of anchors) {
-                    const name = a.textContent.trim();
-                    // Player names are like "Boigard Q." or "Kapustka B."
-                    if (name.length > 2 && name.length < 40 && !ratingPattern.test(name)) {
-                        // Check it looks like a name (has letters, maybe a dot)
-                        if (/[A-Za-z]/.test(name) && !/^\d/.test(name)) {
-                            results.push({
-                                name: name,
-                                rating: rating,
-                                goals: 0,
-                                assists: 0
-                            });
-                            break;
-                        }
+                // Get ALL text content of this container
+                const fullText = container.textContent.replace(/\\s+/g, " ").trim();
+
+                // Look for player name pattern: "Surname F." or "Name Surname"
+                // FlashScore uses "Surname X." format with position below
+                const nameMatch = fullText.match(/([A-Z\u00C0-\u017E][a-z\u00C0-\u017E]+\\s[A-Z]\\.)/) ||
+                                  fullText.match(/([A-Z\u00C0-\u017E][a-z\u00C0-\u017E]{2,}\\s[A-Z\u00C0-\u017E]\\.)/);
+
+                if (nameMatch) {
+                    const name = nameMatch[1].trim();
+                    if (!seen.has(name) && name.length > 3 && name.length < 30) {
+                        seen.add(name);
+                        results.push({name: name, rating: rating, goals: 0, assists: 0});
+                        break;
                     }
                 }
 
-                // If we found a player for this rating, stop walking up
-                if (results.length > 0 && results[results.length - 1].rating === rating) {
-                    // Check if this is a new find (not duplicate from inner loop)
-                    break;
+                // Also try: find <a> tags that link to player pages
+                const links = container.querySelectorAll('a[href*="zawodnik"], a[href*="hrac"], a[href*="player"]');
+                for (const link of links) {
+                    const lname = link.textContent.trim();
+                    if (lname.length > 3 && lname.length < 30 && !seen.has(lname) && /[A-Za-z]/.test(lname)) {
+                        seen.add(lname);
+                        results.push({name: lname, rating: rating, goals: 0, assists: 0});
+                        break;
+                    }
                 }
 
-                row = row.parentElement;
+                if (results.length > 0 && results[results.length - 1].rating === rating && seen.size > results.length - 1) break;
+                container = container.parentElement;
             }
         }
 
-        // Deduplicate by name (keep first occurrence = highest rated)
-        const seen = new Set();
-        return results.filter(p => {
-            const key = p.name + "_" + p.rating;
-            if (seen.has(p.name)) return false;
-            seen.add(p.name);
-            return true;
-        });
+        return results;
     }''')
 
     if players:
         for p in players:
-            print("[scraper]   RATING: " + p["name"] + " = " + str(p["rating"]))
+            print("[scraper]   PLAYER: " + p["name"] + " = " + str(p["rating"]))
     else:
-        # Debug dump
-        lines = await page.evaluate('''() => {
-            return document.body.innerText.split("\\n")
-                .map(l => l.trim())
-                .filter(l => l.length > 3 && l.length < 100)
-                .filter(l => /\\d\\.\\d/.test(l) || l.includes("Ocena"))
-                .slice(0, 20);
-        }''')
-        print("[scraper] NO RATINGS. Debug lines:")
-        for line in lines:
-            print("[scraper]   > " + line)
+        print("[scraper] Still no players found.")
 
     return {
         "url": match_url,
@@ -171,7 +198,7 @@ async def scrape_legia_last_matches(match_count=2):
                 at = match_data["away_team"]
                 pc = str(len(match_data["players"]))
                 print("[scraper]   RESULT: " + ht + " " + hs + ":" + aws + " " + at)
-                print("[scraper]   PLAYERS WITH RATINGS: " + pc)
+                print("[scraper]   TOTAL PLAYERS: " + pc)
                 results.append(match_data)
             except Exception as e:
                 print("[scraper]   ERROR: " + str(e))
