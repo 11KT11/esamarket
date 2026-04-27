@@ -1,1 +1,19 @@
-
+[
+  {"id":"legia","name":"Legia Warszawa","short":"LEG","tier":"A","tier_mult":0.85,"fotmob_id":8673,"flashscore_id":"legia-warszawa","active":true},
+  {"id":"jaga","name":"Jagiellonia","short":"JAG","tier":"S","tier_mult":1.00,"fotmob_id":8689,"flashscore_id":"jagiellonia-bialystok","active":false},
+  {"id":"lech","name":"Lech Poznan","short":"LPO","tier":"S","tier_mult":1.00,"fotmob_id":8672,"flashscore_id":"lech-poznan","active":false},
+  {"id":"rakow","name":"Rakow","short":"RAK","tier":"A","tier_mult":0.85,"fotmob_id":206827,"flashscore_id":"rakow-czestochowa","active":false},
+  {"id":"pogon","name":"Pogon Szczecin","short":"POG","tier":"A","tier_mult":0.85,"fotmob_id":8677,"flashscore_id":"pogon-szczecin","active":false},
+  {"id":"piast","name":"Piast Gliwice","short":"PIA","tier":"B","tier_mult":0.65,"fotmob_id":8680,"flashscore_id":"piast-gliwice","active":false},
+  {"id":"widzew","name":"Widzew Lodz","short":"WID","tier":"B","tier_mult":0.65,"fotmob_id":8696,"flashscore_id":"widzew-lodz","active":false},
+  {"id":"gornik","name":"Gornik Zabrze","short":"GOR","tier":"B","tier_mult":0.65,"fotmob_id":8686,"flashscore_id":"gornik-zabrze","active":false},
+  {"id":"korona","name":"Korona Kielce","short":"KOR","tier":"B","tier_mult":0.65,"fotmob_id":8691,"flashscore_id":"korona-kielce","active":false},
+  {"id":"motor","name":"Motor Lublin","short":"MOT","tier":"C","tier_mult":0.45,"fotmob_id":290657,"flashscore_id":"motor-lublin","active":false},
+  {"id":"radomiak","name":"Radomiak Radom","short":"RAD","tier":"C","tier_mult":0.45,"fotmob_id":197541,"flashscore_id":"radomiak-radom","active":false},
+  {"id":"cracovia","name":"Cracovia","short":"CRA","tier":"C","tier_mult":0.45,"fotmob_id":8683,"flashscore_id":"cracovia","active":false},
+  {"id":"zaglebie","name":"Zaglebie Lubin","short":"ZAG","tier":"C","tier_mult":0.45,"fotmob_id":8678,"flashscore_id":"zaglebie-lubin","active":false},
+  {"id":"lechia","name":"Lechia Gdansk","short":"LGD","tier":"D","tier_mult":0.30,"fotmob_id":8684,"flashscore_id":"lechia-gdansk","active":false},
+  {"id":"gks","name":"GKS Katowice","short":"GKS","tier":"D","tier_mult":0.30,"fotmob_id":8690,"flashscore_id":"gks-katowice","active":false},
+  {"id":"stal","name":"Stal Mielec","short":"STA","tier":"D","tier_mult":0.30,"fotmob_id":8695,"flashscore_id":"stal-mielec","active":false},
+  {"id":"arka","name":"Arka Gdynia","short":"ARK","tier":"D","tier_mult":0.30,"fotmob_id":8688,"flashscore_id":"arka-gdynia","active":false}
+]
