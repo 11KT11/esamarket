@@ -1,1 +1,24 @@
-[]
+[
+  {
+    "url": "https://www.flashscore.pl/mecz/pilka-nozna/lech-poznan-OpNH7Ouf/legia-warszawa-K6kUepBs",
+    "home_team": "Lech Poznań",
+    "away_team": "Legia Warszawa",
+    "home_score": 4,
+    "away_score": 0,
+    "opponent_tier": "B",
+    "result": "loss",
+    "updates": [],
+    "processed_at": "2026-04-27T19:03:04.218935"
+  },
+  {
+    "url": "https://www.flashscore.pl/mecz/pilka-nozna/legia-warszawa-K6kUepBs/zaglebie-lubin-tlYOere0",
+    "home_team": "Legia Warszawa",
+    "away_team": "Zagłębie Lubin",
+    "home_score": 1,
+    "away_score": 0,
+    "opponent_tier": "C",
+    "result": "win",
+    "updates": [],
+    "processed_at": "2026-04-27T19:03:04.219004"
+  }
+]
