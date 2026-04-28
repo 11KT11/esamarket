@@ -7,12 +7,11 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from engine.price_engine import process_player
+from engine.price_engine import process_player, calc_goal_bonus
 from scraper.flashscore import scrape_legia_last_matches
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 
-# Derby definitions for Legia
 LEGIA_DERBIES = {
     "lech": "wielkie_derby",
     "lech poznan": "wielkie_derby",
@@ -87,10 +86,8 @@ def match_player_name(scraped_name, player_name):
     db_name = normalize(player_name)
     db_parts = db_name.split()
     scraped_parts = scraped.replace(".", "").split()
-
     if scraped == db_name:
         return True
-
     if len(scraped_parts) >= 2 and len(db_parts) >= 2:
         scraped_surname = scraped_parts[0]
         scraped_initial = scraped_parts[-1][:1]
@@ -98,7 +95,6 @@ def match_player_name(scraped_name, player_name):
         db_initial = db_parts[0][:1]
         if scraped_surname == db_surname and scraped_initial == db_initial:
             return True
-
     return False
 
 
@@ -115,6 +111,78 @@ def determine_match_result(match_data):
         return "loss"
 
 
+def find_manual_goals(match_data, manual_goals):
+    """Find matching manual goal entry for this match."""
+    home = normalize(match_data.get("home_team", ""))
+    away = normalize(match_data.get("away_team", ""))
+
+    for mg in manual_goals:
+        mg_match = normalize(mg.get("match", ""))
+        # Check if both team names appear in the manual entry
+        home_word = home.split()[0] if home else ""
+        away_word = away.split()[0] if away else ""
+
+        if len(home_word) > 3 and home_word in mg_match and len(away_word) > 3 and away_word in mg_match:
+            return mg
+        # Also check if "legia" and opponent are in there
+        if "legia" in mg_match:
+            opp = away if "legia" in home else home
+            opp_word = opp.split()[0]
+            if len(opp_word) > 3 and opp_word in mg_match:
+                return mg
+    return None
+
+
+def build_goal_bonuses_for_player(player_name, manual_match, match_data):
+    """Build goal context bonuses from manual goal data."""
+    if not manual_match or not manual_match.get("goals"):
+        return None
+
+    legia_is_home = manual_match.get("legia_home", True)
+    final_parts = manual_match.get("final_score", "0:0").split(":")
+    final_h = int(final_parts[0]) if len(final_parts) == 2 else 0
+    final_a = int(final_parts[1]) if len(final_parts) == 2 else 0
+
+    player_surname = normalize(player_name).split()[-1] if player_name else ""
+
+    bonuses = []
+    for goal in manual_match["goals"]:
+        scorer = normalize(goal.get("scorer", ""))
+        # Match by surname
+        if player_surname not in scorer and scorer not in player_surname:
+            continue
+
+        # Parse score_after
+        sa_parts = goal.get("score_after", "0:0").split(":")
+        sa_h = int(sa_parts[0]) if len(sa_parts) == 2 else 0
+        sa_a = int(sa_parts[1]) if len(sa_parts) == 2 else 0
+
+        # Calculate score before this goal
+        if legia_is_home:
+            sb_h = sa_h - 1
+            sb_a = sa_a
+        else:
+            sb_h = sa_h
+            sb_a = sa_a - 1
+
+        ctx = {
+            "minute": goal.get("minute", 45),
+            "score_before_home": max(0, sb_h),
+            "score_before_away": max(0, sb_a),
+            "score_after_home": sa_h,
+            "score_after_away": sa_a,
+            "final_home": final_h,
+            "final_away": final_a,
+            "legia_is_home": legia_is_home,
+        }
+
+        bonus_val, bonus_breakdown = calc_goal_bonus(ctx)
+        print("    GOAL: " + player_name + " " + str(goal.get("minute", "?")) + "' " + goal.get("score_after", "?") + " bonus=" + str(bonus_val) + " " + str(bonus_breakdown))
+        bonuses.append((bonus_val, bonus_breakdown))
+
+    return bonuses if bonuses else None
+
+
 async def run_recalc():
     print("=" * 60)
     print("  esamarket — MONDAY RECALC")
@@ -125,8 +193,9 @@ async def run_recalc():
     clubs = load_json("clubs.json")
     price_history = load_json("price_history.json")
     matches_history = load_json("matches.json")
+    manual_goals = load_json("goals.json")
 
-    print("\n[1/4] Scraping FlashScore...")
+    print("\n[1/4] Scraping FlashScore (ratings only)...")
     try:
         scraped_matches = await scrape_legia_last_matches(match_count=2)
     except Exception as e:
@@ -152,10 +221,17 @@ async def run_recalc():
         match_result = determine_match_result(match_data)
         derby_tier = find_derby_tier(match_data)
 
+        # Find manual goals for this match
+        manual_match = find_manual_goals(match_data, manual_goals)
+        if manual_match:
+            goal_count = len(manual_match.get("goals", []))
+            print("  Manual goals found: " + str(goal_count))
+        else:
+            print("  No manual goals entry (add to data/goals.json)")
+
         derby_label = ""
         if derby_tier != "none":
             derby_label = " | DERBY: " + derby_tier.upper()
-
         print("  Opponent tier: " + opponent_tier + ", Result: " + match_result + derby_label)
 
         if not match_data["players"]:
@@ -172,37 +248,29 @@ async def run_recalc():
                 if match_player_name(sp["name"], p["name"]):
                     matched = p
                     break
-
             if not matched:
                 unmatched.append(sp["name"])
                 continue
 
             matched_count += 1
-            goals = sp.get("goals", 0)
-            is_decisive = False
-            if goals > 0 and match_result == "win":
-                margin = abs(match_data["home_score"] - match_data["away_score"])
-                if margin <= goals:
-                    is_decisive = True
+
+            # Build goal bonuses from manual data
+            goal_bonuses = build_goal_bonuses_for_player(matched["name"], manual_match, match_data)
 
             update = process_player(
                 player=matched, rating=sp["rating"],
                 opponent_tier=opponent_tier, competition="ekstraklasa",
-                derby_tier=derby_tier, is_decisive_goal=is_decisive, is_extra_time_goal=False,
+                derby_tier=derby_tier, goal_bonuses=goal_bonuses,
             )
 
             matched["price"] = update["new_price"]
             matched["games"] = matched.get("games", 0) + 1
-            matched["goals"] = matched.get("goals", 0) + goals
-            matched["assists"] = matched.get("assists", 0) + sp.get("assists", 0)
             match_updates.append(update)
 
             arrow = "+" if update["change_pct"] >= 0 else ""
             print("    " + update["player_name"].ljust(22) + " rtg:" + str(sp["rating"]) + "  " + str(update["old_price"]) + " -> " + str(update["new_price"]) + " (" + arrow + str(round(update["change_pct"]*100, 1)) + "%)" + "  a:" + str(update["alpha"]))
 
         print("  Matched: " + str(matched_count) + " | Unmatched: " + str(len(unmatched)))
-        if unmatched:
-            print("  Unmatched: " + ", ".join(unmatched[:10]))
 
         now = datetime.now(timezone.utc).isoformat()
         matches_history.append({
