@@ -1,1 +1,18 @@
-
+[
+  {
+    "match": "Legia vs Zaglebie Lubin",
+    "date": "2026-04-17",
+    "final_score": "1:0",
+    "legia_home": true,
+    "goals": [
+      {"scorer": "Adamski", "minute": 29, "score_after": "1:0", "xg": 0.12}
+    ]
+  },
+  {
+    "match": "Lech Poznan vs Legia",
+    "date": "2026-04-26",
+    "final_score": "4:0",
+    "legia_home": false,
+    "goals": []
+  }
+]
