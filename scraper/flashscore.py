@@ -1,5 +1,5 @@
 """
-esamarket FlashScore Scraper v9 — fixed goal detection
+esamarket FlashScore Scraper — ratings only, goals are manual
 """
 
 import asyncio
@@ -30,211 +30,11 @@ async def get_last_match_urls(page, team_url, count=2):
     return unique
 
 
-async def scrape_goal_details(page, match_url):
-    details_url = match_url.rstrip("/") + "/szczegoly/"
-    print("[scraper] Loading details: " + details_url)
-    await page.goto(details_url, wait_until="networkidle", timeout=30000)
-    await page.wait_for_timeout(3000)
-
-    # First: dump event structure for debugging
-    event_debug = await page.evaluate('''() => {
-        const events = [];
-        // FlashScore uses specific classes for match events
-        // Look for all event containers
-        const containers = document.querySelectorAll(
-            '[class*="incident"], [class*="event"], [class*="smh__incident"], ' +
-            '[class*="sportName"], [class*="detailMS"]'
-        );
-        
-        // Also check for rows in the match summary section
-        const allRows = document.querySelectorAll('[class*="smh__"], [class*="soccer__"], [class*="wcl__"]');
-        
-        for (const row of allRows) {
-            const cls = (row.className || "").toString();
-            const text = row.textContent.trim().substring(0, 120).replace(/\\s+/g, " ");
-            // Only log rows that contain a minute indicator (number followed by ')
-            if (/\\d+'/.test(text) && text.length < 120 && text.length > 3) {
-                events.push({
-                    class: cls.substring(0, 80),
-                    text: text,
-                    html: row.innerHTML.substring(0, 200)
-                });
-            }
-        }
-        return events.slice(0, 30);
-    }''')
-
-    print("[scraper] Event rows found: " + str(len(event_debug)))
-    for ev in event_debug[:10]:
-        print("[scraper]   CLASS: " + ev["class"][:60])
-        print("[scraper]   TEXT:  " + ev["text"][:100])
-        print("[scraper]   ---")
-
-    # Extract goals using DOM-based approach
-    goals = await page.evaluate('''() => {
-        const goals = [];
-        
-        // Strategy 1: Find elements with goal-related classes
-        // FlashScore marks goals with soccer ball SVGs or specific class names
-        const allElements = document.querySelectorAll('*');
-        
-        for (const el of allElements) {
-            const cls = (el.className || "").toString().toLowerCase();
-            const svg = el.querySelector('svg');
-            const svgUse = el.querySelector('use');
-            
-            // Check if this element or its children contain a goal indicator
-            const isGoal = cls.includes('goal') || 
-                           cls.includes('soccer-ball') ||
-                           cls.includes('footballGoal') ||
-                           (svgUse && (svgUse.getAttribute('href') || '').includes('goal')) ||
-                           (svgUse && (svgUse.getAttribute('xlink:href') || '').includes('goal'));
-            
-            if (!isGoal) continue;
-            
-            // Found a goal element - walk up to find the event row
-            let container = el;
-            for (let i = 0; i < 8; i++) {
-                if (!container.parentElement) break;
-                container = container.parentElement;
-                const text = container.textContent.trim();
-                
-                // Look for minute + score + name pattern
-                const minuteMatch = text.match(/(\\d+)(?:\\+(\\d+))?'/);
-                const scoreMatch = text.match(/(\\d+)\\s*-\\s*(\\d+)/);
-                
-                if (minuteMatch && scoreMatch) {
-                    const minute = parseInt(minuteMatch[1]) + (minuteMatch[2] ? parseInt(minuteMatch[2]) : 0);
-                    const homeScore = parseInt(scoreMatch[1]);
-                    const awayScore = parseInt(scoreMatch[2]);
-                    
-                    // Find player name - look for links or text nodes
-                    let scorer = "";
-                    const links = container.querySelectorAll('a');
-                    for (const link of links) {
-                        const name = link.textContent.trim();
-                        if (name.length > 2 && name.length < 35 && /[A-Za-z]/.test(name)) {
-                            scorer = name;
-                            break;
-                        }
-                    }
-                    
-                    // Avoid duplicates
-                    const key = minute + ":" + homeScore + "-" + awayScore;
-                    const exists = goals.some(g => (g.minute + ":" + g.home_score + "-" + g.away_score) === key);
-                    
-                    if (!exists) {
-                        goals.push({
-                            minute: minute,
-                            scorer: scorer,
-                            home_score: homeScore,
-                            away_score: awayScore,
-                            score_after: homeScore + ":" + awayScore,
-                        });
-                    }
-                    break;
-                }
-            }
-        }
-        
-        // Strategy 2: If no goals found via classes, try text-based with score changes
-        if (goals.length === 0) {
-            const body = document.body.innerText;
-            const lines = body.split("\\n").map(l => l.trim()).filter(l => l.length > 0);
-            
-            let prevHome = 0;
-            let prevAway = 0;
-            let lastMinute = 0;
-            let lastName = "";
-            
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-                
-                // Minute pattern
-                const minMatch = line.match(/^(\\d+)(?:\\+(\\d+))?'$/);
-                if (minMatch) {
-                    lastMinute = parseInt(minMatch[1]) + (minMatch[2] ? parseInt(minMatch[2]) : 0);
-                    continue;
-                }
-                
-                // Score pattern - only if it changed from previous
-                const scoreMatch = line.match(/^(\\d+)\\s*-\\s*(\\d+)$/);
-                if (scoreMatch && lastMinute > 0) {
-                    const h = parseInt(scoreMatch[1]);
-                    const a = parseInt(scoreMatch[2]);
-                    
-                    // Score changed = goal
-                    if ((h > prevHome || a > prevAway) && (h !== prevHome || a !== prevAway)) {
-                        // Look backwards for player name (within 3 lines)
-                        let scorer = "";
-                        for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
-                            const candidate = lines[j];
-                            if (candidate.length > 2 && candidate.length < 35 && 
-                                /[A-Za-z]/.test(candidate) && !/^\\d/.test(candidate) &&
-                                !candidate.match(/^\\d+\\s*-\\s*\\d+$/) && 
-                                !candidate.match(/^\\d+(?:\\+\\d+)?'$/) &&
-                                !candidate.match(/^\\d+\\.$/)) {
-                                const lower = candidate.toLowerCase();
-                                if (!lower.includes("polowa") && !lower.includes("koniec") && 
-                                    !lower.includes("youtube") && !lower.includes("reklama") &&
-                                    !lower.includes("statyst")) {
-                                    scorer = candidate.replace(/[()]/g, "").trim();
-                                    break;
-                                }
-                            }
-                        }
-                        
-                        // Also look forward
-                        if (!scorer) {
-                            for (let j = i + 1; j <= Math.min(lines.length - 1, i + 3); j++) {
-                                const candidate = lines[j];
-                                if (candidate.length > 2 && candidate.length < 35 && 
-                                    /[A-Za-z]/.test(candidate) && !/^\\d/.test(candidate) &&
-                                    !candidate.match(/^\\d+\\s*-\\s*\\d+$/) &&
-                                    !candidate.match(/^\\d+(?:\\+\\d+)?'$/)) {
-                                    scorer = candidate.replace(/[()]/g, "").trim();
-                                    break;
-                                }
-                            }
-                        }
-                        
-                        goals.push({
-                            minute: lastMinute,
-                            scorer: scorer,
-                            home_score: h,
-                            away_score: a,
-                            score_after: h + ":" + a,
-                        });
-                        
-                        prevHome = h;
-                        prevAway = a;
-                    } else {
-                        prevHome = h;
-                        prevAway = a;
-                    }
-                }
-            }
-        }
-        
-        // Sort by minute
-        goals.sort((a, b) => a.minute - b.minute);
-        return goals;
-    }''')
-
-    print("[scraper] Goals found: " + str(len(goals)))
-    for g in goals:
-        print("[scraper]   " + str(g["minute"]) + "' " + g["score_after"] + " " + g["scorer"])
-
-    return goals
-
-
 async def scrape_match_ratings(page, match_url):
-    goal_details = await scrape_goal_details(page, match_url)
-
     stats_url = match_url.rstrip("/") + "/szczegoly/statystyki-gracza/top/"
-    print("[scraper] Loading ratings: " + stats_url)
+    print("[scraper] Loading: " + stats_url)
     await page.goto(stats_url, wait_until="networkidle", timeout=30000)
-    await page.wait_for_timeout(3000)
+    await page.wait_for_timeout(4000)
 
     for i in range(10):
         await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -245,11 +45,12 @@ async def scrape_match_ratings(page, match_url):
         while await show_more.count() > 0:
             await show_more.first.click()
             await page.wait_for_timeout(1000)
+            print("[scraper] Clicked show more")
     except Exception:
         pass
 
     await page.evaluate("window.scrollTo(0, 0)")
-    await page.wait_for_timeout(500)
+    await page.wait_for_timeout(1000)
 
     match_info = await page.evaluate('''() => {
         const info = {};
@@ -292,7 +93,7 @@ async def scrape_match_ratings(page, match_url):
             }
             if (name && !seen.has(name)) {
                 seen.add(name);
-                results.push({name: name, rating: rating, goals: 0, assists: 0});
+                results.push({name: name, rating: rating});
             }
         }
         return results;
@@ -301,6 +102,8 @@ async def scrape_match_ratings(page, match_url):
     if players:
         for p in players:
             print("[scraper]   PLAYER: " + p["name"] + " = " + str(p["rating"]))
+    else:
+        print("[scraper] NO PLAYERS FOUND")
 
     return {
         "url": match_url,
@@ -309,7 +112,6 @@ async def scrape_match_ratings(page, match_url):
         "home_score": match_info.get("home_score", 0),
         "away_score": match_info.get("away_score", 0),
         "players": players,
-        "goal_details": goal_details,
         "scraped_at": datetime.utcnow().isoformat(),
     }
 
@@ -336,9 +138,8 @@ async def scrape_legia_last_matches(match_count=2):
                 aws = str(match_data["away_score"])
                 at = match_data["away_team"]
                 pc = str(len(match_data["players"]))
-                gc = str(len(match_data["goal_details"]))
                 print("[scraper]   RESULT: " + ht + " " + hs + ":" + aws + " " + at)
-                print("[scraper]   PLAYERS: " + pc + " | GOALS: " + gc)
+                print("[scraper]   PLAYERS: " + pc)
                 results.append(match_data)
             except Exception as e:
                 print("[scraper]   ERROR: " + str(e))
